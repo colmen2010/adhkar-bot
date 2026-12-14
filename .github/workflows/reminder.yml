@@ -1,0 +1,41 @@
+name: تذكير الصلاة على النبي
+
+on:
+  schedule:
+    # كل ساعة، والسكربت بيبعت بس لما ساعة القاهرة تبقى من مضاعفات ٣
+    # (٠، ٣، ٦، ٩، ١٢، ٣، ٦، ٩... = ٨ مرات في اليوم) وده بيمشي صح مع التوقيت الصيفي.
+    - cron: "0 * * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "yes = ابعت حالًا للتجربة"
+        required: false
+        default: "no"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: reminder
+  cancel-in-progress: false
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: إرسال التذكير
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          FORCE: ${{ github.event.inputs.force }}
+        run: |
+          if [ "${FORCE}" = "yes" ]; then
+            python3 remind.py --force
+          else
+            python3 remind.py
+          fi
