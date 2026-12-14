@@ -2,7 +2,7 @@
   "timezone": "Africa/Cairo",
   "max_message_chars": 3500,
   "targets": [
-    "-1002328047711"
+    "-1002062691433"
   ],
   "source": "حصن المسلم من أذكار الكتاب والسنة — سعيد بن وهف القحطاني",
   "slots": [
@@ -85,9 +85,9 @@
   ],
   "paused_targets": [
     {
-      "id": "-1002062691433",
-      "title": "BeoutQ - بي اوت كيو (@BeoutQFree)",
-      "note": "جروب — بيتشال من هنا ويترجع في targets بعد ما @CaptnZezo_bot يبقى أدمن فيه"
+      "id": "-1002328047711",
+      "title": "بي اوت كيو المجاني 🥇 (@BeoutQ_Free)",
+      "note": "قناة — البوت اتشال منها (kicked)؛ محتاجة يتضاف تاني أدمن قبل ما ترجع في targets"
     }
   ],
   "image": "assets/adhkar.png",
