@@ -141,7 +141,7 @@ def main():
         messages = build_messages(slot, int(cfg.get("max_message_chars", 3500)), footer)
 
     img = image_path(cfg, slot if args.slot != "test" else None)
-    caption = (slot.get("emoji", "") + " " + slot["title"]).strip() if args.slot != "test" else "🔧 رسالة تجربة من بوت الأذكار"
+    caption = slot["title"] if args.slot != "test" else "🔧 رسالة تجربة من بوت الأذكار"
     print("الدور: {} | الرسائل: {} | الأهداف: {} | صورة: {}".format(
         chosen, len(messages), chat_ids, os.path.basename(img) if img else "مفيش"))
     if args.dry_run:
