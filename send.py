@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""ينشر أذكار الصباح والمساء على تليجرام.
+
+الاستخدام:
+    python3 send.py --slot auto      # يختار الصباح أو المساء حسب توقيت القاهرة
+    python3 send.py --slot morning
+    python3 send.py --slot test      # رسالة تجربة قصيرة
+    python3 send.py --slot auto --dry-run
+"""
+import argparse, json, os, sys, time, urllib.parse, urllib.request
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CONFIG = os.path.join(HERE, "adhkar.json")
+AR_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
+
+
+def ar(n):
+    return str(n).translate(AR_DIGITS)
+
+
+def load_config():
+    with open(CONFIG, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def targets(cfg):
+    env = os.environ.get("TELEGRAM_CHAT_IDS", "").strip()
+    if env:
+        return [t.strip() for t in env.split(",") if t.strip()]
+    return cfg.get("targets", [])
+
+
+def build_messages(slot, max_chars, footer):
+    header = "{} {}".format(slot.get("emoji", ""), slot["title"]).strip()
+    blocks = ["• " + item for item in slot["items"]]
+    parts, cur = [], ""
+    for b in blocks:
+        if cur and len(cur) + len(b) + 2 > max_chars:
+            parts.append(cur)
+            cur = b
+        else:
+            cur = cur + ("\n\n" if cur else "") + b
+    parts.append(cur)
+    if footer:
+        if len(parts[-1]) + len(footer) + 2 <= max_chars:
+            parts[-1] = parts[-1] + "\n\n" + footer
+        else:
+            parts.append(footer)
+    if len(parts) == 1:
+        return [header + "\n\n" + parts[0]]
+    total = ar(len(parts))
+    return [header + " (" + ar(i + 1) + "/" + total + ")\n\n" + p for i, p in enumerate(parts)]
+
+
+def send(token, chat_id, text):
+    url = "https://api.telegram.org/bot{}/sendMessage".format(token)
+    data = urllib.parse.urlencode({
+        "chat_id": chat_id,
+        "text": text,
+        "disable_web_page_preview": "true",
+        "disable_notification": "false",
+    }).encode()
+    req = urllib.request.Request(url, data=data)
+    with urllib.request.urlopen(req, timeout=30) as r:
+        body = json.loads(r.read().decode())
+    if not body.get("ok"):
+        raise RuntimeError(body)
+    return body["result"]["message_id"]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--slot", default="auto", choices=["auto", "morning", "evening", "test"])
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args()
+
+    cfg = load_config()
+    tz = ZoneInfo(cfg.get("timezone", "Africa/Cairo"))
+    now = datetime.now(tz)
+    chat_ids = targets(cfg)
+    if not chat_ids:
+        sys.exit("مفيش chat id في الإعدادات ولا في TELEGRAM_CHAT_IDS")
+
+    if args.slot == "test":
+        messages = ["🔧 رسالة تجربة من بوت الأذكار. لو وصلتك هنا، كل حاجة متظبطة."]
+        chosen = "test"
+    else:
+        slot = None
+        if args.slot == "auto":
+            for s in cfg["slots"]:
+                if now.hour == int(s["hour"]):
+                    slot = s
+                    break
+            if slot is None:
+                print("مفيش دور دلوقتي (الساعة {} بتوقيت {}). خروج.".format(now.hour, cfg.get("timezone")))
+                return
+        else:
+            slot = next(s for s in cfg["slots"] if s["id"] == args.slot)
+        chosen = slot["id"]
+        footer = "المصدر: " + cfg.get("source", "")
+        messages = build_messages(slot, int(cfg.get("max_message_chars", 3500)), footer)
+
+    print("الدور: {} | الرسائل: {} | الأهداف: {}".format(chosen, len(messages), chat_ids))
+    if args.dry_run:
+        for i, m in enumerate(messages, 1):
+            print("\n===== رسالة {} ({} حرف) =====\n{}".format(i, len(m), m))
+        return
+
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    if not token:
+        sys.exit("مفيش TELEGRAM_BOT_TOKEN في البيئة")
+
+    failed = []
+    for chat_id in chat_ids:
+        for i, text in enumerate(messages):
+            try:
+                mid = send(token, chat_id, text)
+                print("تم {} رسالة {} -> {} (id {})".format(chat_id, i + 1, "OK", mid))
+            except Exception as e:
+                failed.append((chat_id, i + 1, str(e)))
+                print("فشل {} رسالة {}: {}".format(chat_id, i + 1, e))
+            time.sleep(1.5)
+    if failed:
+        sys.exit("فيه {} رسالة فشلت".format(len(failed)))
+
+
+if __name__ == "__main__":
+    main()

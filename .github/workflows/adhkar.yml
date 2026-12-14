@@ -1,0 +1,35 @@
+name: أذكار الصباح والمساء
+
+on:
+  schedule:
+    # كل ساعة. السكربت بيبص على الساعة المحلية في القاهرة وينشر في ٦ الصبح و٦ المغرب
+    # (كرون GitHub بتوقيت UTC، فالسكربت هو اللي بيحوّل، وده بيمشي صح مع التوقيت الصيفي).
+    - cron: "0 * * * *"
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: "auto / morning / evening / test"
+        required: false
+        default: "auto"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: adhkar
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: إرسال الأذكار
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          SLOT: ${{ github.event.inputs.slot }}
+        run: python3 send.py --slot "${SLOT:-auto}"
