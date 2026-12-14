@@ -1,0 +1,9 @@
+{
+  "timezone": "Africa/Cairo",
+  "every_hours": 3,
+  "targets": ["-1002062691433"],
+  "text": "💥«البخيل من ذكرت عنده فلم اصل علي»💥\n🤍صلي الله عليه وسلم 🤍",
+  "adhkar_hours": [6, 18],
+  "collision_wait_seconds": 420,
+  "repo": "colmen2010/adhkar-bot"
+}
