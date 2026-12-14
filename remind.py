@@ -2,6 +2,9 @@
 # -*- coding: utf-8 -*-
 """تذكير الصلاة على النبي كل ٣ ساعات على الجروب.
 
+كل تذكير بيتبعت صورة واحدة (sendPhoto) والنص بتاعه هو الكابشن، والصور بتتبدل بالدور
+والدور محفوظ في reminder_state.json عشان ميتكررش نفس الصورة ورا بعضها.
+
     python3 remind.py            # يبعت بس لو الساعة الحالية من مضاعفات every_hours
     python3 remind.py --force    # يبعت حالًا (للتجربة)
 """
@@ -11,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(HERE, "reminder.json")
+STATE = os.path.join(HERE, "reminder_state.json")
 
 
 def load_config():
@@ -25,18 +29,55 @@ def targets(cfg):
     return cfg.get("targets", [])
 
 
-def send(token, chat_id, text):
+def load_state():
+    try:
+        with open(STATE, encoding="utf-8") as f:
+            return int(json.load(f).get("next_index", 0))
+    except Exception:
+        return 0
+
+
+def save_state(n):
+    with open(STATE, "w", encoding="utf-8") as f:
+        json.dump({"next_index": int(n)}, f)
+        f.write("\n")
+
+
+def send_message(token, chat_id, text):
     url = "https://api.telegram.org/bot{}/sendMessage".format(token)
-    data = urllib.parse.urlencode({
-        "chat_id": chat_id,
-        "text": text,
-        "disable_web_page_preview": "true",
-    }).encode()
+    data = urllib.parse.urlencode({"chat_id": chat_id, "text": text, "disable_web_page_preview": "true"}).encode()
     with urllib.request.urlopen(urllib.request.Request(url, data=data), timeout=30) as r:
         body = json.loads(r.read().decode())
     if not body.get("ok"):
         raise RuntimeError(body)
     return body["result"]["message_id"]
+
+
+def send_photo(token, chat_id, photo_path, caption=""):
+    boundary = "----adhkarbot" + os.urandom(8).hex()
+    body = bytearray()
+
+    def field(name, value):
+        body.extend(("--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n%s\r\n"
+                     % (boundary, name, value)).encode("utf-8"))
+
+    field("chat_id", str(chat_id))
+    if caption:
+        field("caption", caption)
+    body.extend(("--%s\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"%s\"\r\n"
+                 "Content-Type: image/png\r\n\r\n" % (boundary, os.path.basename(photo_path))).encode("utf-8"))
+    with open(photo_path, "rb") as f:
+        body.extend(f.read())
+    body.extend(("\r\n--%s--\r\n" % boundary).encode("utf-8"))
+
+    url = "https://api.telegram.org/bot{}/sendPhoto".format(token)
+    req = urllib.request.Request(url, data=bytes(body))
+    req.add_header("Content-Type", "multipart/form-data; boundary=%s" % boundary)
+    with urllib.request.urlopen(req, timeout=60) as r:
+        res = json.loads(r.read().decode())
+    if not res.get("ok"):
+        raise RuntimeError(res)
+    return res["result"]["message_id"]
 
 
 def adhkar_run_state(repo, within_seconds=900):
@@ -70,7 +111,7 @@ def wait_for_adhkar(cfg):
             return
         print("الأذكار لسه شغالة ({})، هستنى ١٥ ثانية".format(state))
         time.sleep(15)
-    print("استنيت كتير والأذكار مسيطرة، هبعت التذكير عشان ميفوتش")
+    print("استنيت كتير، هبعت التذكير عشان ميفوتش")
 
 
 def main():
@@ -98,17 +139,36 @@ def main():
         print("مفيش chat id للتذكير، خروج عادي.")
         return
 
+    images = [p for p in cfg.get("images", []) if os.path.exists(os.path.join(HERE, p))]
+    if len(images) != len(cfg.get("images", [])):
+        print("تحذير: فيه صور في الإعدادات مش موجودة في الريبو")
+
+    idx = load_state() % len(images) if images else 0
+    image = os.path.join(HERE, images[idx]) if images else None
+    if image:
+        print("الصورة دي الدور: {} ({}/{})".format(os.path.basename(image), idx + 1, len(images)))
+
     failed = 0
     for chat_id in chat_ids:
         try:
-            mid = send(token, chat_id, cfg["text"])
-            print("تم التذكير {} -> OK (id {})".format(chat_id, mid))
+            if image:
+                mid = send_photo(token, chat_id, image, cfg["text"])
+                print("تم التذكير {} بصورة {} -> OK (id {})".format(chat_id, os.path.basename(image), mid))
+            else:
+                mid = send_message(token, chat_id, cfg["text"])
+                print("تم التذكير {} نص بس -> OK (id {})".format(chat_id, mid))
         except Exception as e:
             failed += 1
             print("فشل التذكير {}: {}".format(chat_id, e))
         time.sleep(1.5)
+
     if failed:
         sys.exit("فشل {} إرسال".format(failed))
+
+    if images:
+        nxt = (idx + 1) % len(images)
+        save_state(nxt)
+        print("الدور الجاي: {}".format(os.path.basename(images[nxt])))
 
 
 if __name__ == "__main__":
