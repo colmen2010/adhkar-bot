@@ -3,7 +3,7 @@ name: تذكير الصلاة على النبي
 on:
   schedule:
     # كل ساعة، والسكربت بيبعت بس لما ساعة القاهرة تبقى من مضاعفات ٣
-    # (٠، ٣، ٦، ٩، ١٢، ٣، ٦، ٩... = ٨ مرات في اليوم) وده بيمشي صح مع التوقيت الصيفي.
+    # (١٢ بالليل، ٣، ٦، ٩، ١٢ الضهر، ٣، ٦، ٩ = ٨ مرات في اليوم) وده بيمشي صح مع التوقيت الصيفي.
     - cron: "0 * * * *"
   workflow_dispatch:
     inputs:
@@ -13,8 +13,8 @@ on:
         default: "no"
 
 permissions:
-  contents: read
-  actions: read
+  contents: write   # عشان نحفظ دور الصور في reminder_state.json
+  actions: read     # عشان نستنى تشغيل الأذكار في ساعة ٦
 
 concurrency:
   group: reminder
@@ -38,4 +38,18 @@ jobs:
             python3 remind.py --force
           else
             python3 remind.py
+          fi
+      - name: حفظ دور الصور
+        if: always()
+        run: |
+          if [ -n "$(git status --porcelain reminder_state.json)" ]; then
+            git config user.name "adhkar-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add reminder_state.json
+            git commit -m "تحديث دور صورة التذكير"
+            if ! git push; then
+              git pull --rebase --autostash && git push || echo "::warning::مقدرتش أحفظ دور الصورة، هيتكرر نفس الدور المرة الجاية"
+            fi
+          else
+            echo "الدور ما اتغيرش"
           fi
