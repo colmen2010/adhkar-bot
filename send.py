@@ -82,7 +82,8 @@ def main():
     now = datetime.now(tz)
     chat_ids = targets(cfg)
     if not chat_ids:
-        sys.exit("مفيش chat id في الإعدادات ولا في TELEGRAM_CHAT_IDS")
+        print("مفيش chat id متسجل في adhkar.json، مفيش حاجة تتبعت. خروج عادي.")
+        return
 
     if args.slot == "test":
         messages = ["🔧 رسالة تجربة من بوت الأذكار. لو وصلتك هنا، كل حاجة متظبطة."]
