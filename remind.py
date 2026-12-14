@@ -117,6 +117,7 @@ def wait_for_adhkar(cfg):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--force", action="store_true", help="ابعت حالًا من غير ما تبص على الساعة")
+    ap.add_argument("--dry-run", action="store_true", help="اطبع اللي هيتبعت من غير ما تبعت")
     args = ap.parse_args()
 
     cfg = load_config()
@@ -139,14 +140,20 @@ def main():
         print("مفيش chat id للتذكير، خروج عادي.")
         return
 
-    images = [p for p in cfg.get("images", []) if os.path.exists(os.path.join(HERE, p))]
-    if len(images) != len(cfg.get("images", [])):
+    use_images = bool(cfg.get("with_image", False))
+    images = [p for p in cfg.get("images", []) if os.path.exists(os.path.join(HERE, p))] if use_images else []
+    if use_images and len(images) != len(cfg.get("images", [])):
         print("تحذير: فيه صور في الإعدادات مش موجودة في الريبو")
 
     idx = load_state() % len(images) if images else 0
     image = os.path.join(HERE, images[idx]) if images else None
     if image:
         print("الصورة دي الدور: {} ({}/{})".format(os.path.basename(image), idx + 1, len(images)))
+
+    if args.dry_run:
+        print("هيتبعت {} للـ{}: {}".format("صورة " + os.path.basename(image) if image else "نص بس", len(chat_ids), chat_ids))
+        print(repr(cfg["text"]))
+        return
 
     failed = 0
     for chat_id in chat_ids:
