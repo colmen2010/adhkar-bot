@@ -121,8 +121,9 @@ def main():
         print("مفيش chat id متسجل في adhkar.json، مفيش حاجة تتبعت. خروج عادي.")
         return
 
+    layout = cfg.get("layout", "messages")
     if args.slot == "test":
-        messages = ["🔧 رسالة تجربة من بوت الأذكار. لو وصلتك هنا، كل حاجة متظبطة."]
+        messages = [] if layout == "caption" else ["🔧 رسالة تجربة من بوت الأذكار. لو وصلتك هنا، كل حاجة متظبطة."]
         chosen = "test"
     else:
         slot = None
@@ -137,14 +138,26 @@ def main():
         else:
             slot = next(s for s in cfg["slots"] if s["id"] == args.slot)
         chosen = slot["id"]
-        footer = "المصدر: " + cfg.get("source", "")
-        messages = build_messages(slot, int(cfg.get("max_message_chars", 3500)), footer)
+        if layout == "caption":
+            messages = []
+        else:
+            footer = "المصدر: " + cfg.get("source", "")
+            messages = build_messages(slot, int(cfg.get("max_message_chars", 3500)), footer)
 
     img = image_path(cfg, slot if args.slot != "test" else None)
-    caption = slot["title"] if args.slot != "test" else "🔧 رسالة تجربة من بوت الأذكار"
+    if args.slot == "test":
+        caption = "🔧 رسالة تجربة من بوت الأذكار"
+    elif layout == "caption":
+        caption = slot.get("caption") or slot["title"]
+    else:
+        caption = slot["title"]
+    if img and len(caption) > 1024:
+        sys.exit("الكابشن {} حرف، وتليجرام بيقبل ١٠٢٤ بالكتير".format(len(caption)))
     print("الدور: {} | الرسائل: {} | الأهداف: {} | صورة: {}".format(
         chosen, len(messages), chat_ids, os.path.basename(img) if img else "مفيش"))
     if args.dry_run:
+        if img:
+            print("\n===== كابشن الصورة ({} حرف) =====\n{}".format(len(caption), caption))
         for i, m in enumerate(messages, 1):
             print("\n===== رسالة {} ({} حرف) =====\n{}".format(i, len(m), m))
         return
