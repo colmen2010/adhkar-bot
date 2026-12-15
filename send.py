@@ -14,11 +14,28 @@ from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(HERE, "adhkar.json")
+STATE = os.path.join(HERE, "adhkar_state.json")
 AR_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
 
 
 def ar(n):
     return str(n).translate(AR_DIGITS)
+
+
+def load_state():
+    """آخر يوم اتنشر فيه كل دور: {"morning": "2026-12-15", ...}"""
+    try:
+        with open(STATE, encoding="utf-8") as f:
+            data = json.load(f)
+        return data.get("last", {}) if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_state(last):
+    with open(STATE, "w", encoding="utf-8") as f:
+        json.dump({"last": last}, f, ensure_ascii=False, sort_keys=True)
+        f.write("\n")
 
 
 def load_config():
@@ -111,11 +128,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--slot", default="auto", choices=["auto", "morning", "evening", "test"])
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--force", action="store_true", help="ابعت حتى لو الدور اتنشر النهاردة")
     args = ap.parse_args()
 
     cfg = load_config()
     tz = ZoneInfo(cfg.get("timezone", "Africa/Cairo"))
     now = datetime.now(tz)
+    today = now.date().isoformat()
     chat_ids = targets(cfg)
     if not chat_ids:
         print("مفيش chat id متسجل في adhkar.json، مفيش حاجة تتبعت. خروج عادي.")
@@ -162,6 +181,11 @@ def main():
             print("\n===== رسالة {} ({} حرف) =====\n{}".format(i, len(m), m))
         return
 
+    if chosen in ("morning", "evening") and not args.force:
+        if load_state().get(chosen) == today:
+            print("دور {} اتنشر النهاردة ({})، مش هبعت تاني".format(chosen, today))
+            return
+
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     if not token:
         sys.exit("مفيش TELEGRAM_BOT_TOKEN في البيئة")
@@ -186,6 +210,12 @@ def main():
             time.sleep(1.5)
     if failed:
         sys.exit("فيه {} رسالة فشلت".format(len(failed)))
+
+    if chosen in ("morning", "evening"):
+        last = load_state()
+        last[chosen] = today
+        save_state(last)
+        print("اتسجل: {} {}".format(chosen, today))
 
 
 if __name__ == "__main__":
