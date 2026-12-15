@@ -30,16 +30,19 @@ def targets(cfg):
 
 
 def load_state():
+    """{"next_index": صورة الدور الجاي, "last_slot": آخر ساعة اتبعت فيها}"""
     try:
         with open(STATE, encoding="utf-8") as f:
-            return int(json.load(f).get("next_index", 0))
+            d = json.load(f)
+        return {"next_index": int(d.get("next_index", 0)), "last_slot": d.get("last_slot", "")}
     except Exception:
-        return 0
+        return {"next_index": 0, "last_slot": ""}
 
 
-def save_state(n):
+def save_state(state):
     with open(STATE, "w", encoding="utf-8") as f:
-        json.dump({"next_index": int(n)}, f)
+        json.dump({"next_index": int(state.get("next_index", 0)),
+                   "last_slot": state.get("last_slot", "")}, f, sort_keys=True)
         f.write("\n")
 
 
@@ -132,6 +135,12 @@ def main():
         if now.hour in [int(h) for h in cfg.get("adhkar_hours", [])]:
             wait_for_adhkar(cfg)
 
+    slot_key = "{}-{:02d}".format(now.date().isoformat(), now.hour)
+    state = load_state()
+    if not args.force and state.get("last_slot") == slot_key:
+        print("دور {} اتنشر خلاص، مش هبعت تاني".format(slot_key))
+        return
+
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     if not token:
         sys.exit("مفيش TELEGRAM_BOT_TOKEN في البيئة")
@@ -145,7 +154,7 @@ def main():
     if use_images and len(images) != len(cfg.get("images", [])):
         print("تحذير: فيه صور في الإعدادات مش موجودة في الريبو")
 
-    idx = load_state() % len(images) if images else 0
+    idx = state["next_index"] % len(images) if images else 0
     image = os.path.join(HERE, images[idx]) if images else None
     if image:
         print("الصورة دي الدور: {} ({}/{})".format(os.path.basename(image), idx + 1, len(images)))
@@ -172,10 +181,9 @@ def main():
     if failed:
         sys.exit("فشل {} إرسال".format(failed))
 
-    if images:
-        nxt = (idx + 1) % len(images)
-        save_state(nxt)
-        print("الدور الجاي: {}".format(os.path.basename(images[nxt])))
+    nxt = (idx + 1) % len(images) if images else state["next_index"]
+    save_state({"next_index": nxt, "last_slot": slot_key})
+    print("اتسجل: {} | الدور الجاي: {}".format(slot_key, os.path.basename(images[nxt]) if images else "نص بس"))
 
 
 if __name__ == "__main__":
