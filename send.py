@@ -9,7 +9,7 @@
     python3 send.py --slot auto --dry-run
 """
 import argparse, json, os, sys, time, urllib.parse, urllib.request
-from datetime import datetime
+from datetime import datetime, time as wall_time, timedelta
 from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -145,17 +145,32 @@ def main():
         messages = [] if layout == "caption" else ["🔧 رسالة تجربة من بوت الأذكار. لو وصلتك هنا، كل حاجة متظبطة."]
         chosen = "test"
     else:
-        slot = None
         if args.slot == "auto":
-            for s in cfg["slots"]:
-                if now.hour == int(s["hour"]):
-                    slot = s
-                    break
+            slot = next((s for s in cfg["slots"] if now.hour == int(s["hour"])), None)
             if slot is None:
                 print("مفيش دور دلوقتي (الساعة {} بتوقيت {}). خروج.".format(now.hour, cfg.get("timezone")))
                 return
         else:
-            slot = next(s for s in cfg["slots"] if s["id"] == args.slot)
+            slot = next((s for s in cfg["slots"] if s["id"] == args.slot), None)
+            if slot is None:
+                print("الدور {} مش موجود في الإعدادات. خروج.".format(args.slot))
+                return
+            scheduled_for = datetime.combine(
+                now.date(),
+                wall_time(int(slot["hour"]), int(slot.get("minute", 0))),
+                tzinfo=tz,
+            )
+            late_by = now - scheduled_for
+            if late_by.total_seconds() < 0:
+                print("وقت دور {} لسه مجاش ({}:{} بتوقيت {}). خروج.".format(
+                    slot["id"], int(slot["hour"]), str(int(slot.get("minute", 0))).zfill(2), cfg.get("timezone")
+                ))
+                return
+            if late_by > timedelta(hours=3):
+                print("الدور {} متأخر أكتر من 3 ساعات، تخطيت النشر.".format(slot["id"]))
+                return
+            if late_by > timedelta(0):
+                print("تنبيه: دور {} متأخر {}، هينشر دلوقتي.".format(slot["id"], str(late_by).split(".")[0]))
         chosen = slot["id"]
         if layout == "caption":
             messages = []
